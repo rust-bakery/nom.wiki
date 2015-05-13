@@ -12,7 +12,7 @@ There are two macros that you can use to check what is happening while you write
 
 They take a parser or combinator as input and, if it returns an `Error` or `Incomplete`, will print the result and the parser passed as argument. It will return the result unmodified, so it can be added and removed from your parser without any impact.
 
-```
+```rust
 #[macro_use] extern crate nom;
 
 fn main() {
@@ -31,7 +31,7 @@ Error(Position(0, [101, 102, 103, 104])) at l.5 by ' tag ! ( "abcd" ) '
 
 The result sent by `dbg_dmp!` is slightly different:
 
-```
+```rust
 #[macro_use] extern crate nom;
 
 fn main() {
