@@ -231,3 +231,60 @@ if let IResult::Error(e) = err_test(&b"efghijklblah"[..]) {
 };
 
 ```
+
+## Colored hexdump
+
+To help in format discovery, visual tools can sometimes help. The error chain system gives a correspondence between codes and positions in the input, so displaying what input has been handled by which parser is possible.
+
+Let's take a parser with a few more `error!` calls:
+
+```rust
+named!(err_test, alt!(
+  tag!("abcd") |
+  error!(12,
+    preceded!(tag!("efgh"), error!(42,
+        chain!(
+               tag!("ijk")              ~
+          res: error!(128, tag!("mnop")) ,
+          || { res }
+        )
+      )
+    )
+  )
+));
+```
+
+We can then define the function `display_error` as follows:
+
+```rust
+use nom::util::{generate_colors,prepare_errors,print_codes,print_offsets};
+
+pub fn display_error<I,O>(input: &[u8], res: IResult<I,O>) {
+  let mut h: HashMap<u32, &str> = HashMap::new();
+  h.insert(12,  "preceded");
+  h.insert(42,  "chain");
+  h.insert(128, "tag mnop");
+  h.insert(0,   "tag");
+
+  if let Some(v) = prepare_errors(input, res) {
+    let colors = generate_colors(&v);
+    println!("parsers: {}", print_codes(colors, h));
+    println!("{}",   print_offsets(input, 0, &v));
+  }
+}
+```
+
+We give names for the error codes, then make a map between error codes and ANSI colors. The `nom::util::print_codes` shows this map  inline.
+
+The `nom::util::print_offsets` will print the input data in hexadecimal format, with colors applying to different parts of the input.
+
+As an example, for this call:
+
+```rust
+  let input = &b"efghijklblahblah"[..];
+
+  display_error(input, err_test(input));
+```
+
+We get the following output:
+![colored hexdump](http://dev.unhandledexpression.com/slides/langsec-2015/img/colortest.png)
