@@ -55,11 +55,11 @@ As a reminder, here are the basic types of nom:
 
 ```rust
 #[derive(Debug,PartialEq,Eq,Clone)]
-pub enum Err<'a>{
-  Code(u32),
-  Node(u32, Box<Err<'a>>),
-  Position(u32, &'a [u8]),
-  NodePosition(u32, &'a [u8], Box<Err<'a>>)
+pub enum Err<P,E=u32>{
+  Code(ErrorKind<E>),
+  Node(ErrorKind<E>, Box<Err<P,E>>),
+  Position(ErrorKind<E>, P),
+  NodePosition(ErrorKind<E>, P, Box<Err<P,E>>)
 }
 
 #[derive(Debug,PartialEq,Eq)]
@@ -68,20 +68,44 @@ pub enum Needed {
   Size(u32)
 }
 #[derive(Debug,PartialEq,Eq)]
-pub enum IResult<'a,I,O> {
+pub enum IResult<I,O,E=u32> {
   Done(I,O),
-  Error(Err<'a>),
+  Error(Err<I,E>),
   Incomplete(Needed)
 }
 ```
 
 An error in nom can be either:
-- an `u32` error code
-- an `u32` error code and a pointer to the next error
-- an `u32` error code and an input slice
-- an `u32` error code, an input slice and a pointer to the next error
+- an `ErrorKind<E>` error code
+- an `ErrorKind<E>` error code and a pointer to the next error
+- an `ErrorKind<E>` error code and an input slice
+- an `ErrorKind<E>` error code, an input slice and a pointer to the next error
 
-If you need more information on the errors, or want to act on them in the calling code you can use the `error!` combinator. It takes an `u32` error code and a parser as argument. If the child parser returns an error, it will wrap it in another error (a `NodePosition`) with its own error code, and return it directly.
+`E` is the custom error type you can provide. Otherwise, it is an `u32` by default.
+If you need more information on the errors, or want to act on them in the calling code you can use the `error!` combinator. It takes an `ErrorKind<E>` error code and a parser as argument. If the child parser returns an error, it will wrap it in another error (a `NodePosition`) with its own error code, and return it directly.
+
+### Adding an error
+
+Sometimes, you want to provide an error code at a specific point in the parser tree. The `add_error!` macro can be used for this:
+
+```rust
+    named!(err_test,
+      preceded!(tag!("efgh"), add_error!(ErrorKind::Custom(42),
+          chain!(
+                 tag!("ijkl")              ~    
+            res: add_error!(ErrorKind::Custom(128), tag!("mnop")) ,
+            || { res }
+          )    
+        )    
+    ));  
+    let a = &b"efghblah"[..];
+    let blah = &b"blah"[..];
+
+    let res_a = err_test(a);
+    assert_eq!(res_a, Error(NodePosition(ErrorKind::Custom(42), blah, Box::new(Position(ErrorKind::Tag, blah)))));
+```
+
+If the child parser returns an error, `add_error!` will add its own at the head of the error chain.
 
 ### Early returns
 
@@ -141,11 +165,11 @@ The `error_to_list` function can gather all of the error codes in a vector. This
 ```rust
 use nom::util::error_to_list;
 
-fn error_to_string(e: Err) -> &str {
+fn error_to_string<P>(e: Err<P>) -> &str {
   let v:Vec<u32> = error_to_list(e);
-  if &v[..] == [42,0] {
+  if &v[..] == [ErrorKind::Custom(42),ErrorKind::Tag] {
     "missing `ijkl` tag"
-  } else if &v[..] == [42, 128, 0] { 
+  } else if &v[..] == [ErrorKind::Custom(42), ErrorKind::Custom(128), ErrorKind::Tag] { 
     "missing `mnop` tag after `ijkl`"
   } else {
     "unrecognized error"
@@ -161,11 +185,11 @@ If you can use the *slice patterns* feature, you can easily match on errors this
 #![feature(slice_patterns)]
 use nom::util::error_to_list;
 
-fn error_to_string(e: Err) -> &str {
+fn error_to_string<P>(e: Err<P>) -> &str {
   let v:Vec<u32> = error_to_list(e);
   match &v[..] {
-    [42, 0]      => "missing `ijkl` tag",
-    [42, 128, 0] => "missing `mnop` tag after `ijkl`",
+    [ErrorKind::Custom(42),ErrorKind::Tag]       => "missing `ijkl` tag",
+    [ErrorKind::Custom(42), ErrorKind::Custom(128), ErrorKind::Tag] => "missing `mnop` tag after `ijkl`",
     _            => "unrecognized error"
   }
 }
@@ -179,12 +203,12 @@ If you can use box patterns, you can match directly on the error instead of filt
 #![feature(box_patterns)]
 
 use std::str;
-fn error_to_string(e:Err) -> String
+fn error_to_string<P>(e:Err<P>) -> String
   match e {
-    NodePosition(42, i1, box Position(0, i2)) => {
+    NodePosition(ErrorKind::Custom(42), i1, box Position(ErrorKind::Tag, i2)) => {
       format!("missing `ijkl` tag, found '{}' instead", str::from_utf8(i2).unwrap())
     },
-    NodePosition(42, i1, box NodePosition(128, i2,  box Position(0, i3))) => {
+     NodePosition(ErrorKind::Custom(42), i1, box NodePosition(ErrorKind::Custom(128), i2,  box Position(ErrorKind::Tag, i3))) => {
       format!("missing `mnop` tag after `ijkl`, found '{}' instead", str::from_utf8(i3).unwrap())
     },
     _ => "unrecognized error".to_string()
@@ -199,7 +223,7 @@ This error reporting approach comes from the [Merr](https://github.com/pippijn/m
 To do this in nom, you use the `add_error_pattern` function:
 
 ```rust
-add_error_pattern<'a,'b,I,O>(h: &mut HashMap<Vec<u32>, &'b str>, res: IResult<'a,I,O>, message: &'b str) -> bool
+fn add_error_pattern<'a,I,O>(h: &mut HashMap<Vec<ErrorKind>, &'a str>, res: IResult<I,O>, message: &'a str) -> bool
 ```
 
 It takes as argument a mutable hashmap that will contain the correspondance between error code lists and error messages, an error, and an error message.
