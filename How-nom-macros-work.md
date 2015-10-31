@@ -90,7 +90,7 @@ macro_rules! opt(
 The first pattern is used to receive a macro as child parser, like this:
 
 ```rust
-opt!tag!("abcd"))
+opt!(tag!("abcd"))
 ```
 
 The second pattern can receive a function, and transforms it in a macro, then calls itself again. This is done to avoid repeating code. A call like the one with `digit` would transform like this:
