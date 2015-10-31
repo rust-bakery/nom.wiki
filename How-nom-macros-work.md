@@ -93,7 +93,7 @@ The first pattern is used to receive a macro as child parser, like this:
 opt!(tag!("abcd"))
 ```
 
-The second pattern can receive a function, and transforms it in a macro, then calls itself again. This is done to avoid repeating code. A call like the one with `digit` would transform like this:
+The second pattern can receive a function, and transforms it in a macro, then calls itself again. This is done to avoid repeating code. Applying `opt!` with `digit` as argument would be transformed from this:
 
 ```rust
 opt!(digit)
@@ -123,7 +123,7 @@ The macro argument is decomposed into `$submac:ident!`, the macro's name and a b
   );
 ```
 
-The macro is called with the input we got, as first argument, then we pattern match on the result. Every combinator or parser must return a `IResult`, so you know what patterns you need to verify. If you need to call two parsers in a sequence, use the first parameter of `IResult::Don(i,o)`: it is the input remaining after the first parser was applied.
+The macro is called with the input we got, as first argument, then we pattern match on the result. Every combinator or parser must return a `IResult`, so you know what patterns you need to verify. If you need to call two parsers in a sequence, use the first parameter of `IResult::Done(i,o)`: it is the input remaining after the first parser was applied.
 
 As an example, see how the `preceded!` macro works:
 
@@ -149,6 +149,4 @@ As an example, see how the `preceded!` macro works:
 
 It applies the first parser, and if it succeeds, discards its result, and applies the remaining input `i1` to the second parser.
 
-# Variadic macros
-
-TODO
+If you need more tips, please refer to [the little book of Rust macros](https://danielkeep.github.io/tlborm/book/README.html).
