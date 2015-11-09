@@ -127,3 +127,104 @@ While this may look like a lot of code, the compiler and the CPU will happily op
 
 A lot of complex patterns are implemented that way: generic macros combining other macros or functions. This will handle partial consumption and passing data slices for you.
 
+Since it is easy to combine small parsers, I encourage you to write small functions corresponding to specific parts of the format, test them independently, then combine them in more general parsers.
+
+# Testing the parsers
+
+Once you have a parser function, a good trick is to test it on a lot of the samples you gathered, and integrate this to your unit tests. To that end, put all of the test files in a folder like `assets` and refer to test files like this:
+
+```rust
+  #[test]
+  fn header_test() {
+    let data = include_bytes!("../assets/axolotl-piano.gif");
+    println!("bytes:\n{}", &data[0..100].to_hex(8));
+    let res = header(data);
+```
+
+The `include_bytes!` macro (provided by Rust's standard library) will integrate the file as a byte slice in your code. You can then just refer to the part of the input the parser has to handle via its offset. Here, we take the first 100 bytes of a GIF file to parse its header (complete code [here](https://github.com/Geal/gif.rs/blob/master/src/parser.rs#L305-L309)).
+
+If your parser handles textual data, you can just use a lot of strings directly in the test, like this:
+
+```rust
+#[test]
+fn factor_test() {
+  assert_eq!(factor(&b"3"[..]),       IResult::Done(&b""[..], 3));
+  assert_eq!(factor(&b" 12"[..]),     IResult::Done(&b""[..], 12));
+  assert_eq!(factor(&b"537  "[..]),   IResult::Done(&b""[..], 537));
+  assert_eq!(factor(&b"  24   "[..]), IResult::Done(&b""[..], 24));
+}
+```
+
+The more samples and test cases you get, the more you can experiment with your parser design.
+
+# Debugging the parsers
+
+While Rust macros are really useful to get a simpler syntax, they can sometimes give cryptic errors. As an example, `named!(manytag, many0!(take!(5)));` would result in the following error:
+
+```
+<nom macros>:6:38: 6:41 error: mismatched types:
+ expected `&[u8]`,
+    found `collections::vec::Vec<&[u8]>`
+(expected &-ptr,
+    found struct `collections::vec::Vec`) [E0308]
+<nom macros>:6 } $ crate:: IResult:: Done ( input , res ) } ) ; ( $ i : expr , $ f : expr )
+                                                    ^~~
+<nom macros>:20:1: 20:34 note: in this expansion of many0! (defined in <nom macros>)
+tests/arithmetic.rs:13:1: 13:35 note: in this expansion of named! (defined in <nom macros>)
+<nom macros>:6:38: 6:41 help: run `rustc --explain E0308` to see a detailed explanation
+error: aborting due to previous error
+```
+
+This particular one is caused by `named!` generating a function returning a `IResult< &[u8], &[u8] >`, while `many0!(take!(5))` returns a `IResult< &[u8], Vec<&[u8]> >`.
+
+There are a few tools you can use to debug how code is generated.
+
+## trace_macros
+
+The `trace_macros` feature show how macros are applied. To use it, add `#![feature(trace_macros)]` at the top of your file (you need Rust nightly for this), then apply it like this:
+
+```rust
+trace_macros!(true);
+named!(manytag, many0!(take!(5)));
+trace_macros!(false);
+```
+
+It will result in the following output during compilation:
+
+```
+named! { manytag , many0 ! ( take ! ( 5 ) ) }
+many0! { i , take ! ( 5 ) }
+take! { input , 5 }
+```
+
+## Pretty printing
+
+rustc can show how code is expanded with the option `--pretty=expanded`. If you want to use it with cargo, use the following command line: `cargo rustc <cargo options> -- -Z unstable-options --pretty=expanded`
+
+It will print the `manytag` function like this:
+
+```rust
+fn manytag(i: &[u8]) -> ::nom::IResult<&[u8], &[u8]> {
+    {
+        let mut res = Vec::new();
+        let mut input = i;
+        while let ::nom::IResult::Done(i, o) =
+                  {
+                      let cnt = 5 as usize;
+                      let res: ::nom::IResult<&[u8], &[u8]> =
+                          if input.len() < cnt {
+                              ::nom::IResult::Incomplete(::nom::Needed::Size(cnt))
+                          } else {
+                              ::nom::IResult::Done(&input[cnt..],
+                                                   &input[0..cnt])
+                          };
+                      res
+                  } {
+            if i.len() == input.len() { break ; }
+            res.push(o);
+            input = i;
+        }
+        ::nom::IResult::Done(input, res)
+    }
+}
+```
