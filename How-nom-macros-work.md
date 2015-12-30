@@ -71,6 +71,21 @@ fn opt_tag(input:&[u8]) -> IResult<&[u8], Option<&[u8]>> {
 
 This is how combinators hide all the plumbing: they receive the input automatically from the parent parser, may use that input, and pass the remaining input to the child parser.
 
+When you have multiple submacros, such as this example, the input is always passed to the first, top level combinator:
+
+```rust
+macro_rules! multispaced (
+    ($i:expr, $submac:ident!( $($args:tt)* )) => (
+        delimited!($i, opt!(multispace), $submac!($($args)*), opt!(multispace));
+    );
+    ($i:expr, $f:expr) => (
+        multispaced!($i, call!($f));
+    );
+);
+```
+
+Here, `delimited!` will apply `opt!(multispace)` on the input, and if successful, will apply `$submac!($($args)*)` on the remaining input, and if successful, store the output and apply `opt!(multispace)` on the remaining input.
+
 ## Applying on macros or functions
 
 The second trick you can see is the two patterns:
