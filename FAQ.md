@@ -1,1 +1,1 @@
-[This page moved to the source](https://github.com/Geal/nom/blob/master/docs/FAQ.md)
+[This page moved to the source](https://github.com/Geal/nom/blob/master/doc/FAQ.md)
