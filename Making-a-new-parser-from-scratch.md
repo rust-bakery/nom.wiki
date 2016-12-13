@@ -1,1 +1,1 @@
-[This page moved to the source](https://github.com/Geal/nom/blob/master/docs/making_a_new_parser_from_scratch.md)
+[This page moved to the source](https://github.com/Geal/nom/blob/master/doc/making_a_new_parser_from_scratch.md)
