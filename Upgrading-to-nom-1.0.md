@@ -1,1 +1,1 @@
-[This page moved to the source](https://github.com/Geal/nom/blob/master/docs/upgrading_to_nom_1.md)
+[This page moved to the source](https://github.com/Geal/nom/blob/master/doc/upgrading_to_nom_1.md)
