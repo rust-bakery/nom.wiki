@@ -1,1 +1,1 @@
-[This page moved to the source](https://github.com/Geal/nom/blob/master/docs/how_nom_macros_work.md)
+[This page moved to the source](https://github.com/Geal/nom/blob/master/doc/how_nom_macros_work.md)
